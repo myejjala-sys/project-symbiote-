@@ -1,46 +1,70 @@
-# PROJECT SYMBIOTE — Sentient Web Experience
+# Project Symbiote
 
-A living-specimen containment site: a real-time GLSL organism, scroll-driven narrative,
-audio-reactive visuals, and an in-character AI terminal (Sector 7G).
+An interactive scroll experience: a living organism compiled from GLSL that breathes with your scroll, hunts your cursor, and talks back through a containment terminal chatbot.
 
-## Stack
-Next.js 15 · React 19 · TypeScript · TailwindCSS 4 · Three.js / R3F + custom GLSL shaders · GSAP + ScrollTrigger + Lenis · WebAudio · zustand
+## Features
+
+- **3D organism**: GLSL shaders and React Three Fiber
+- **Scroll narrative**: GSAP-driven sections about AI, ML and cybersecurity
+- **Audio engine**: ambient sound with a mute toggle
+- **Containment terminal**: an in-character chatbot (the "symbiote")
+- **Bring your own key (BYOK)**: when the shared free quota runs out, visitors add their own free API key
+
+## How the chatbot works
+
+The server tries free providers in this order:
+
+1. Groq
+2. Google Gemini
+3. NVIDIA NIM
+4. Offline in-character replies (always works, costs nothing)
+
+If every shared provider fails, the terminal shows an offline reply and asks the visitor to click the **KEY** icon and add their own free key. Their key:
+
+- is saved only in their browser (`localStorage`)
+- is sent only with their own request
+- is never stored or logged on the server
+- is used instead of the shared keys, so it never touches the owner's quota
+
+A wrong or exhausted visitor key returns HTTP 401 and does not fall back to the owner's keys.
 
 ## Run locally
+
 ```bash
-cp .env.example .env   # optional — see below
-bun install            # or: npm install
-bun run dev            # http://localhost:3000
+npm install
+cp .env.example .env     # then fill in the keys you want (all optional)
+npm run dev
 ```
 
-## Chat terminal — bring your own key (free, no card)
-The Sector 7G terminal answers through free-tier LLM APIs with graceful fallbacks:
+Open http://localhost:3000. With no keys set, the chatbot still works using offline replies.
 
-1. **Visitor's own key** — KEY button in the terminal header. The key is stored only in the
-   visitor's browser (localStorage), sent with each request, and never stored or logged
-   server-side. Accepted key shapes: `gsk_…` (Groq), `AIza…`/`AQ.…` (Google), `nvapi-…` (NVIDIA).
-2. **Shared server keys (optional)** — `GROQ_API_KEY` / `GOOGLE_AI_API_KEY` / `NVIDIA_API_KEY`
-   in the host env.
-3. **No key at all** — offline in-character fallback; the terminal invites the visitor to
-   add their own free key (Groq, Google AI Studio, or NVIDIA build.nvidia.com — all free-tier,
-   no card needed).
+## Environment variables
 
-A wrong visitor key returns HTTP 401 and never falls back to the shared keys.
+All are optional. Set them in `.env` locally, or in your host's environment settings when deployed. Never commit `.env`.
 
-## Optional environment variables (`.env` — never committed; see `.env.example`)
 | Variable | Purpose |
-| --- | --- |
-| `GROQ_API_KEY` | shared Groq fallback (llama-3.3-70b) |
-| `GOOGLE_AI_API_KEY` | shared Google fallback |
-| `GOOGLE_MODEL` | override model id (default `gemini-3.8-flash`) |
-| `NVIDIA_API_KEY` | shared NVIDIA NIM fallback (build.nvidia.com free tier) |
-| `NVIDIA_MODEL` | override model id (default `meta/llama-3.3-70b-instruct`) |
-| `DATABASE_URL` | unused by the site; scaffold default |
+|----------|---------|
+| `GOOGLE_AI_API_KEY` | Shared Gemini key (free tier) |
+| `GROQ_API_KEY` | Shared Groq key (free tier) |
+| `NVIDIA_API_KEY` | Shared NVIDIA NIM key |
+| `GOOGLE_MODEL` | Gemini model name (default `gemini-3.8-flash`) |
 
-## Deploy free
-Import this repo on [vercel.com](https://vercel.com) (Hobby plan, free) — zero config.
-No paid services anywhere in this project: the chatbot works with zero keys (offline
-fallback), and every optional path is free-tier only.
+## Deploy for free
 
-## Security
-Visitor keys never touch disk or logs on the server. `.env` is gitignored.
+1. Push this repo to GitHub (keep `.env` out of it).
+2. Sign in at vercel.com with GitHub and choose the free **Hobby** plan.
+3. Add New Project, import this repo, and deploy.
+4. Optionally add the environment variables above under Settings, Environment Variables.
+
+Do not add a card, and do not enable billing on any API key's project, to keep this at zero cost. On free tiers, going over a limit pauses or fails requests instead of charging you. Vercel Hobby is for personal, non-commercial use.
+
+## Security notes
+
+- No API keys are stored in the code.
+- `.env` is gitignored. Only `.env.example` with empty placeholders is committed.
+- Visitor keys are never persisted server-side.
+- Rate limiting (30 requests per 5 minutes per IP) applies only to requests using the shared keys, and is kept in server memory.
+
+## Tech stack
+
+Next.js, React, TypeScript, Tailwind CSS, React Three Fiber, GLSL, GSAP.
