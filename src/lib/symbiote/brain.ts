@@ -17,10 +17,13 @@
  *        no shared key is configured, so the UI can ask the visitor for one
  *
  *   BYOK pass (visitor key in the request body):
- *     the visitor's key is tried against Groq, Google, then NVIDIA INSTEAD of
- *     the server keys. It lives only inside the request — never stored, never
- *     logged. A key refused by the providers (400/401/403) surfaces as
- *     KeyRejectedError → HTTP 401, with NO fallback to the server keys.
+ *     the visitor's key goes ONLY to the provider its prefix names
+ *     (gsk_ → Groq, AIza/AQ. → Google, nvapi- → NVIDIA), INSTEAD of the
+ *     server keys. It lives only inside the request — never stored, never
+ *     logged, never sent to any other provider. A key that provider refuses
+ *     (401/403) surfaces as KeyRejectedError → HTTP 401, with NO fallback to
+ *     the server keys. Any other failure (model unavailable, rate limit,
+ *     outage) is reported as a notice with the status code, not "bad key".
  *
  * Keys are read from process.env at request time — set them in the host's
  * environment settings (Vercel → Settings → Environment Variables), never
@@ -112,10 +115,11 @@ const googleProvider: ProviderCall = {
     const key = keyOverride ?? process.env.GOOGLE_AI_API_KEY;
     if (!key) throw new Error("no key");
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GOOGLE_MODEL}:generateContent?key=${key}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${GOOGLE_MODEL}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // key in a header (not the URL) so it can never land in a logged URL
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYMBIOTE_SYSTEM_PROMPT }] },
           contents: history.map((m) => ({
@@ -274,6 +278,14 @@ function offlineBrain(history: BrainMessage[]): string {
   return OFFLINE_DEFAULT[q.length % OFFLINE_DEFAULT.length];
 }
 
+/** pick the provider a visitor key belongs to, from its shape alone */
+function providerForKey(key: string): ProviderCall | null {
+  if (key.startsWith("gsk_")) return groqProvider;
+  if (key.startsWith("AIza") || key.startsWith("AQ.")) return googleProvider;
+  if (key.startsWith("nvapi-")) return nvidiaProvider;
+  return null;
+}
+
 /* ------------------------------------------------------------------ */
 
 export async function consultSymbiote(
@@ -287,30 +299,36 @@ export async function consultSymbiote(
     process.env.NVIDIA_API_KEY
   );
 
-  /* BYOK pass — the visitor's own key, tried against the free providers.
+  /* BYOK pass — the visitor's own key, sent ONLY to the provider its prefix
+     names (gsk_ → Groq, AIza/AQ. → Google, nvapi- → NVIDIA). A key is never
+     tried against the other providers, so it cannot leak to a third party.
      It is used INSTEAD of the server keys and never falls back to them:
      a wrong key must fail loudly, not silently spend the host's quota. */
   if (trimmed) {
-    let rejected = false;
-    let throttled = false;
-    for (const p of [groqProvider, googleProvider, nvidiaProvider]) {
-      try {
-        const content = await p.run(history, trimmed);
-        return { content, source: p.name };
-      } catch (err) {
-        if (err instanceof KeyRejectedError) rejected = true;
-        else throttled = true; // network outage / rate limit / 5xx
-      }
+    const p = providerForKey(trimmed);
+    if (!p) throw new KeyRejectedError("unrecognised key format");
+    try {
+      const content = await p.run(history, trimmed);
+      return { content, source: p.name };
+    } catch (err) {
+      if (err instanceof KeyRejectedError) throw err; // bad key → 401
+      /* anything else (model unavailable, rate limit, outage) is NOT a bad
+         key — say what happened, using the status code only */
+      const status = /^(groq|google|nvidia) (\d{3})$/.exec(
+        err instanceof Error ? err.message : ""
+      );
+      const why = status
+        ? status[2] === "429"
+          ? "rate limit — wait a minute"
+          : `${p.name.toUpperCase()} answered ${status[2]}`
+        : "network problem";
+      return {
+        content: offlineBrain(history),
+        source: "offline",
+        needsKey: false,
+        notice: `YOUR KEY WAS ACCEPTED BUT THE UPLINK FAILED (${why}). Try again soon.`,
+      };
     }
-    if (rejected)
-      throw new KeyRejectedError("no free uplink accepted that key");
-    return {
-      content: offlineBrain(history),
-      source: "offline",
-      needsKey: false,
-      notice:
-        "YOUR KEY DID NOT REACH THE UPLINK — rate limit or outage. Try again soon.",
-    };
   }
 
   /* forced demo mode — skip every provider, answer from the offline brain */
