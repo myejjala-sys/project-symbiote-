@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="vg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#151022"/>
+      <stop offset="1" stop-color="#050508"/>
+    </linearGradient>
+  </defs>
+  <!-- black host cell -->
+  <rect width="64" height="64" rx="14" fill="#030304"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="url(#vg)" stroke="#3d2b5c" stroke-width="2"/>
+  <!-- alien white eyes -->
+  <path d="M13 23 C 19 14 29 16 31 23 C 29 29 19 30 13 23 Z" fill="#f4f4f2"/>
+  <path d="M51 23 C 45 14 35 16 33 23 C 35 29 45 30 51 23 Z" fill="#f4f4f2"/>
+  <!-- jagged symbiote grin -->
+  <path d="M14 37 C 22 34 42 34 50 37 C 44 52 20 52 14 37 Z" fill="#f4f4f2"/>
+  <!-- tooth gaps -->
+  <path d="M18 36.5 L 20 48 M 26 35.5 L 26.5 49 M 33 35.3 L 33 49 M 40 35.5 L 39 48 M 46 36.5 L 43 47" stroke="#0a0a0d" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- purple venom drip -->
+  <path d="M31.4 49 C 31 52 31.8 54 32.2 56 C 32.7 54 33.4 52 33 49 Z" fill="#8b5cf6" opacity="0.85"/>
+</svg>
