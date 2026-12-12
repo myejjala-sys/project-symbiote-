@@ -77,6 +77,8 @@ export default function ContainmentTerminal() {
   const inputRef = useRef<HTMLInputElement>(null);
   const bootTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const typeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** id + full text of the reply currently being typed out */
+  const currentReply = useRef<{ id: number; full: string } | null>(null);
 
   const autoScroll = useCallback(() => {
     const el = logRef.current;
@@ -109,7 +111,18 @@ export default function ContainmentTerminal() {
   /** glitchy typewriter reveal of the AI response */
   const typeResponse = useCallback(
     (full: string) => {
+      // starting a new reply: if the previous one was still mid-typewriter,
+      // snap it to its full text so it never stays half-written with glitch chars
+      const previous = currentReply.current;
+      if (previous) {
+        setMessages((ms) =>
+          ms.map((m) =>
+            m.id === previous.id ? { ...m, text: previous.full } : m
+          )
+        );
+      }
       const id = nextId();
+      currentReply.current = { id, full };
       setMessages((prev) => [...prev, { id, kind: "ai", text: "", glitchy: true }]);
       let i = 0;
       if (typeTimer.current) clearInterval(typeTimer.current);
@@ -127,6 +140,7 @@ export default function ContainmentTerminal() {
         if (i >= full.length) {
           if (typeTimer.current) clearInterval(typeTimer.current);
           typeTimer.current = null;
+          currentReply.current = null;
         }
       }, 24);
     },

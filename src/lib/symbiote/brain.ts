@@ -3,7 +3,7 @@
  *
  * Provider chain (all free-tier, no billing anywhere):
  *   shared pass (no visitor key):
- *     1. GROQ_API_KEY      → Groq OpenAI-compatible endpoint (llama-3.3-70b)
+ *     1. GROQ_API_KEY      → Groq OpenAI-compatible endpoint (openai/gpt-oss-120b)
  *     2. GOOGLE_AI_API_KEY → Google AI Studio (gemini-3.8-flash by default;
  *        override with the optional GOOGLE_MODEL env — e.g. "gemini-flash-latest")
  *        NOTE: gemini-2.0-flash is shut down and gemini-2.5-flash is deprecated
@@ -72,7 +72,7 @@ interface ProviderCall {
 const GOOGLE_MODEL = process.env.GOOGLE_MODEL ?? "gemini-3.8-flash";
 
 /** NVIDIA NIM model — build.nvidia.com free tier; override via NVIDIA_MODEL. */
-const NVIDIA_MODEL = process.env.NVIDIA_MODEL ?? "meta/llama-3.3-70b-instruct";
+const NVIDIA_MODEL = process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3.5-bolt-e4b";
 
 const groqProvider: ProviderCall = {
   name: "groq",
@@ -86,8 +86,9 @@ const groqProvider: ProviderCall = {
         Authorization: `Bearer ${key}`,
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
-        max_tokens: 320,
+        model: "openai/gpt-oss-120b",
+        max_tokens: 1024,
+        reasoning_effort: "low",
         temperature: 0.9,
         messages: [
           { role: "system", content: SYMBIOTE_SYSTEM_PROMPT },
@@ -126,7 +127,11 @@ const googleProvider: ProviderCall = {
             role: m.role === "assistant" ? "model" : "user",
             parts: [{ text: m.content }],
           })),
-          generationConfig: { temperature: 0.9, maxOutputTokens: 320 },
+          generationConfig: {
+            temperature: 0.9,
+            maxOutputTokens: 2048,
+            thinkingConfig: { thinkingLevel: "low" },
+          },
         }),
       }
     );
@@ -168,6 +173,7 @@ const nvidiaProvider: ProviderCall = {
         temperature: 0.9,
         top_p: 1,
         stream: false,
+        chat_template_kwargs: { enable_thinking: false },
         messages: [
           { role: "system", content: SYMBIOTE_SYSTEM_PROMPT },
           ...history.slice(-10),
