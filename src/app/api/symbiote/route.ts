@@ -23,21 +23,67 @@ import {
 
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS = 30;
+const MAX_BUCKETS = 2000;
+const MAX_BODY_BYTES = 32 * 1024;
 const buckets = new Map<string, number[]>();
 
+function getClientIp(req: Request): string {
+  const realIp =
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("cf-connecting-ip")?.trim() ||
+    req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const parts = forwarded.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+  return "unknown";
+}
+
+function isAllowedOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+// shortcut: in-memory limiter resets across serverless cold starts; upgrade to Redis/KV if traffic scales
 function rateLimited(ip: string): boolean {
   const now = Date.now();
   const hits = (buckets.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (hits.length >= MAX_REQUESTS) return true;
+  if (hits.length >= MAX_REQUESTS) {
+    buckets.set(ip, hits);
+    return true;
+  }
   hits.push(now);
   buckets.set(ip, hits);
-  if (buckets.size > 500) buckets.clear();
+  if (buckets.size > MAX_BUCKETS) {
+    for (const [key, times] of buckets) {
+      if (times.every((t) => now - t >= WINDOW_MS)) buckets.delete(key);
+    }
+    if (buckets.size > MAX_BUCKETS) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey !== undefined) buckets.delete(oldestKey);
+    }
+  }
   return false;
 }
 
 export async function POST(req: Request) {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  if (!isAllowedOrigin(req)) {
+    return NextResponse.json(
+      { error: "CONTAINMENT BREACH DENIED — untrusted origin." },
+      { status: 403 }
+    );
+  }
+
+  const ip = getClientIp(req);
   if (rateLimited(ip)) {
     return NextResponse.json(
       { error: "CONTAINMENT THROTTLE — the symbiote needs to breathe." },
@@ -45,10 +91,19 @@ export async function POST(req: Request) {
     );
   }
 
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "PAYLOAD TOO LARGE." }, { status: 413 });
+  }
+
   let history: BrainMessage[] = [];
   let userKey: string | undefined;
   try {
-    const body = (await req.json()) as {
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: "PAYLOAD TOO LARGE." }, { status: 413 });
+    }
+    const body = JSON.parse(raw) as {
       history?: BrainMessage[];
       userKey?: unknown;
     };

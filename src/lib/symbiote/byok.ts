@@ -19,7 +19,7 @@ export interface KeyDescriptor {
 export function getStoredKey(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.localStorage.getItem(STORAGE_KEY)?.trim() || null;
+    return window.sessionStorage.getItem(STORAGE_KEY)?.trim() || null;
   } catch {
     return null; // private-mode browsers can refuse storage access
   }
@@ -28,7 +28,7 @@ export function getStoredKey(): string | null {
 export function saveStoredKey(key: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, key.trim());
+    window.sessionStorage.setItem(STORAGE_KEY, key.trim());
   } catch {
     /* storage unavailable — the key simply will not persist */
   }
@@ -37,7 +37,7 @@ export function saveStoredKey(key: string): void {
 export function clearStoredKey(): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    window.sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     /* nothing to clear */
   }

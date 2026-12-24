@@ -26,10 +26,15 @@ export class SymbioteAudioEngine {
   private freqData: Uint8Array<ArrayBuffer> | null = null;
   private bassSmoothed = 0;
   private stopTimer: ReturnType<typeof setInterval> | null = null;
+  private bassResetTimer: ReturnType<typeof setTimeout> | null = null;
   playing = false;
 
   async start(): Promise<void> {
     if (this.playing) return;
+    if (this.bassResetTimer) {
+      clearTimeout(this.bassResetTimer);
+      this.bassResetTimer = null;
+    }
     if (!this.ctx) this.build();
     const ctx = this.ctx!;
     if (ctx.state === "suspended") await ctx.resume();
@@ -50,7 +55,7 @@ export class SymbioteAudioEngine {
     if (!this.playing || !this.ctx || !this.master) return;
     const now = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
-    this.master.gain.setValueAtTime(this.master.gain.value, now);
+    this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
     this.master.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
     this.playing = false;
     frameState.audioPlaying = false;
@@ -58,7 +63,11 @@ export class SymbioteAudioEngine {
       clearInterval(this.stopTimer);
       this.stopTimer = null;
     }
-    window.setTimeout(() => frameState.bass = 0, 900);
+    if (this.bassResetTimer) clearTimeout(this.bassResetTimer);
+    this.bassResetTimer = setTimeout(() => {
+      frameState.bass = 0;
+      this.bassResetTimer = null;
+    }, 900);
   }
 
   toggle(): Promise<void> {
@@ -89,6 +98,10 @@ export class SymbioteAudioEngine {
 
   dispose(): void {
     this.stop();
+    if (this.bassResetTimer) {
+      clearTimeout(this.bassResetTimer);
+      this.bassResetTimer = null;
+    }
     this.nodes.forEach((n) => n.disconnect());
     this.nodes = [];
     void this.ctx?.close();

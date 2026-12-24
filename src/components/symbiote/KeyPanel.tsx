@@ -76,7 +76,7 @@ export default function KeyPanel() {
 
       <p className="key-panel-privacy">
         <ShieldCheck size={12} aria-hidden="true" />
-        Your key lives only in this browser (localStorage). It is sent with
+        Your key lives only in this browser tab (sessionStorage). It is sent with
         each transmission and never stored or logged on the server.
       </p>
 

@@ -74,6 +74,9 @@ const GOOGLE_MODEL = process.env.GOOGLE_MODEL ?? "gemini-3.8-flash";
 /** NVIDIA NIM model — build.nvidia.com free tier; override via NVIDIA_MODEL. */
 const NVIDIA_MODEL = process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3.5-bolt-e4b";
 
+/** Upstream request timeout so a hanging provider never stalls a worker. */
+const FETCH_TIMEOUT_MS = 15_000;
+
 const groqProvider: ProviderCall = {
   name: "groq",
   run: async (history, keyOverride) => {
@@ -81,6 +84,7 @@ const groqProvider: ProviderCall = {
     if (!key) throw new Error("no key");
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${key}`,
@@ -119,6 +123,7 @@ const googleProvider: ProviderCall = {
       `https://generativelanguage.googleapis.com/v1beta/models/${GOOGLE_MODEL}:generateContent`,
       {
         method: "POST",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         // key in a header (not the URL) so it can never land in a logged URL
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
@@ -136,11 +141,14 @@ const googleProvider: ProviderCall = {
       }
     );
     if (!res.ok) {
-      /* Google answers an invalid key with 400 "API key not valid" — treat
-         400/401/403 as rejection so a bad visitor key fails loudly (401)
-         instead of masquerading as an outage */
-      if (res.status === 400 || res.status === 401 || res.status === 403)
+      if (res.status === 401 || res.status === 403)
         throw new KeyRejectedError(`google refused the key (${res.status})`);
+      if (res.status === 400) {
+        const errText = await res.text().catch(() => "");
+        if (/API_KEY_INVALID|API key not valid/i.test(errText)) {
+          throw new KeyRejectedError("google refused the key (400)");
+        }
+      }
       throw new Error(`google ${res.status}`);
     }
     const json = (await res.json()) as {
@@ -162,6 +170,7 @@ const nvidiaProvider: ProviderCall = {
     if (!key) throw new Error("no key");
     const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
       method: "POST",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${key}`,
@@ -201,7 +210,7 @@ const zaiProvider: ProviderCall = {
     const zai = await ZAI.create();
     const completion = await zai.chat.completions.create({
       messages: [
-        { role: "assistant", content: SYMBIOTE_SYSTEM_PROMPT },
+        { role: "system", content: SYMBIOTE_SYSTEM_PROMPT },
         ...history.slice(-10),
       ],
       thinking: { type: "disabled" },

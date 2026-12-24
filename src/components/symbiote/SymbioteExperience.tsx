@@ -59,6 +59,7 @@ export default function SymbioteExperience() {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
       /* ---- Lenis smooth scroll wired into GSAP's ticker ------------ */
+      let lenisCleanup: (() => void) | undefined;
       if (!reduced) {
         const lenis = new Lenis({ lerp: 0.09, smoothWheel: true });
         lenisRef.current = lenis;
@@ -68,6 +69,12 @@ export default function SymbioteExperience() {
         const raf = (time: number) => lenis.raf(time * 1000);
         gsap.ticker.add(raf);
         gsap.ticker.lagSmoothing(0);
+        lenisCleanup = () => {
+          gsap.ticker.remove(raf);
+          lenis.destroy();
+          lenisRef.current = null;
+          scrollBus.lenis = null;
+        };
       }
 
       /* ---- section tracking (for HUD labels) ----------------------- */
@@ -217,6 +224,10 @@ export default function SymbioteExperience() {
           opacity: 1,
         });
       }
+
+      return () => {
+        lenisCleanup?.();
+      };
     },
     { scope: rootRef }
   );

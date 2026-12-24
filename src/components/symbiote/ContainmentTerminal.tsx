@@ -156,11 +156,12 @@ export default function ContainmentTerminal() {
       setThinking(true);
       markBreachUsed();
 
+      const inFlight = currentReply.current;
       const history = [...messages, { id: 0, kind: "user" as const, text }]
         .filter((m) => m.kind === "user" || m.kind === "ai")
         .map((m) => ({
           role: m.kind === "user" ? ("user" as const) : ("assistant" as const),
-          content: m.text,
+          content: inFlight && m.id === inFlight.id ? inFlight.full : m.text,
         }));
 
       try {
@@ -217,8 +218,19 @@ export default function ContainmentTerminal() {
         setThinking(false);
       }
     },
-    [messages, thinking, markBreachUsed, typeResponse]
+    [messages, thinking, markBreachUsed, typeResponse, setKeyPanelOpen]
   );
+
+  const clearLog = useCallback(() => {
+    bootTimers.current.forEach(clearTimeout);
+    bootTimers.current = [];
+    if (typeTimer.current) {
+      clearInterval(typeTimer.current);
+      typeTimer.current = null;
+    }
+    currentReply.current = null;
+    setMessages([]);
+  }, []);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -276,7 +288,7 @@ export default function ContainmentTerminal() {
           <button
             type="button"
             className="terminal-clear"
-            onClick={() => setMessages([])}
+            onClick={clearLog}
             aria-label="Clear terminal log"
           >
             <Trash2 size={13} aria-hidden="true" />
